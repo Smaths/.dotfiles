@@ -172,10 +172,12 @@ stage_unit() {
   [[ -n "$orca_bin" && -n "$codex_bin" ]] || fail 'No Orca or Codex binary. Run the install phase first.'
   tailscale_bin=$(find_tool tailscale /usr/bin/tailscale)
   [[ -n "$tailscale_bin" ]] || fail 'Install and enroll Tailscale first.'
-  ip=$("$tailscale_bin" ip -4) && valid_tailnet_ipv4 "$ip" || fail 'Expected one local Tailscale IPv4 address in 100.64.0.0/10; refusing to write the unit.'
+  if ! ip=$("$tailscale_bin" ip -4) || ! valid_tailnet_ipv4 "$ip"; then
+    fail 'Expected one local Tailscale IPv4 address in 100.64.0.0/10; refusing to write the unit.'
+  fi
   service_path="$SHIMS:${codex_bin%/*}:${mise_bin%/*}:${orca_bin%/*}:/usr/local/bin:/usr/bin:/bin"
   [[ $(env -i HOME="$HOME" PATH="$service_path" /bin/sh -c 'command -v pi') == "$SHIMS/pi" &&
-    $(env -i HOME="$HOME" PATH="$service_path" /bin/sh -c 'command -v codex') == "$codex_bin" ]] ||
+  $(env -i HOME="$HOME" PATH="$service_path" /bin/sh -c 'command -v codex') == "$codex_bin" ]] ||
     fail 'Pi or Codex is shadowed in the intended service PATH.'
   content=$(render_unit "$ip" "$service_path" "$tailscale_bin")
   unit_path="$UNIT_DIR/$UNIT_NAME"
@@ -203,7 +205,10 @@ stage_unit() {
     printf 'Reusing unchanged %s\n' "$unit_path"
   else
     mkdir -p -- "$UNIT_DIR"
-    (set -o noclobber; printf '%s\n' "$content" >"$unit_path") || fail "Could not create $unit_path without overwriting it."
+    (
+      set -o noclobber
+      printf '%s\n' "$content" >"$unit_path"
+    ) || fail "Could not create $unit_path without overwriting it."
     printf 'Wrote %s (not enabled or started).\n' "$unit_path"
   fi
   printf '%s\n' 'Review the effective unit before explicitly enabling it; see docs/SERVICES-VM.md.'

@@ -9,7 +9,7 @@ TAILSCALE_KEY_SHA256=3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f
 # don't turn an inspection error or a residual status into a fresh install.
 tailscale_package_status() {
   local status result
-  if status=$(env -u DPKG_ADMINDIR -u DPKG_ROOT dpkg-query -W -f='${db:Status-Status}|${db:Status-Eflag}' "$1" 2>/dev/null); then
+  if status=$(env -u DPKG_ADMINDIR -u DPKG_ROOT dpkg-query -W -f="\${db:Status-Status}|\${db:Status-Eflag}" "$1" 2>/dev/null); then
     printf '%s' "$status"
   else
     result=$?
@@ -97,6 +97,23 @@ tailscale_plan() {
   printf '             no enrollment, configuration of the daemon, or Serve/Funnel changes\n'
 }
 
+cleanup_tailscale_install() {
+  local result="$1" scratch="$2" stage="$3" sudo_used="$4"
+  rm -rf -- "$scratch"
+  if [[ -n "$stage" ]]; then
+    # Only remove our own temporary root staging files, not published files.
+    if ! sudo -- /usr/bin/rm -f -- "$stage/key.gpg" "$stage/source.list" || ! sudo -- /usr/bin/rmdir -- "$stage"; then
+      printf 'WARNING: Could not remove Tailscale staging directory %s; have the administrator inspect it.\n' "$stage" >&2
+      result=1
+    fi
+  fi
+  if ((result != 0 && sudo_used)); then
+    printf '%s\n' 'ERROR: Tailscale package provisioning failed; partial changes may remain.' \
+      'Have the administrator inspect APT source/key files, dpkg status, and tailscaled before retrying; nothing is automatically rolled back.' >&2
+  fi
+  exit "$result"
+}
+
 # Only called after confirmation. Can't use `sudo sh ...` or an upstream
 # installer at root: fixed utilities publish only the verified source and key.
 tailscale_install() (
@@ -117,23 +134,7 @@ tailscale_install() (
   require_cmd sudo 'Adding the signed Tailscale APT source and package needs administrator approval.'
   require_cmd curl 'Install curl to fetch the Tailscale signing key.'
   scratch=$(mktemp -d)
-  cleanup_tailscale_install() {
-    local result=$?
-    rm -rf -- "$scratch"
-    if [[ -n "$stage" ]]; then
-      # Only remove our own temporary root staging files, not published files.
-      if ! sudo -- /usr/bin/rm -f -- "$stage/key.gpg" "$stage/source.list" || ! sudo -- /usr/bin/rmdir -- "$stage"; then
-        printf 'WARNING: Could not remove Tailscale staging directory %s; have the administrator inspect it.\n' "$stage" >&2
-        result=1
-      fi
-    fi
-    if ((result != 0 && sudo_used)); then
-      printf '%s\n' 'ERROR: Tailscale package provisioning failed; partial changes may remain.' \
-        'Have the administrator inspect APT source/key files, dpkg status, and tailscaled before retrying; nothing is automatically rolled back.' >&2
-    fi
-    exit "$result"
-  }
-  trap cleanup_tailscale_install EXIT
+  trap 'cleanup_tailscale_install "$?" "$scratch" "$stage" "$sudo_used"' EXIT
   download "$TAILSCALE_APT/$ts_distribution/$ts_codename.noarmor.gpg" "$scratch/key.gpg" || fail 'Could not download the Tailscale signing key.'
   printf '%s  %s\n' "$TAILSCALE_KEY_SHA256" "$scratch/key.gpg" | sha256sum --check --strict --status - ||
     fail 'Tailscale signing key checksum mismatch; stop and review upstream key changes.'

@@ -160,7 +160,11 @@ no_writes
 
 # Existing deployment, including its config/route state, is never inspected or changed.
 for tool in usr/bin/tailscale usr/sbin/tailscaled; do
-  printf '#!/bin/sh\nprintf "unexpected execution\\n" >>"$MOCK_LOG"\nexit 99\n' >"$FIXTURE/$tool"
+  cat >"$FIXTURE/$tool" <<'EOF'
+#!/bin/sh
+printf 'unexpected execution\n' >>"$MOCK_LOG"
+exit 99
+EOF
   chmod +x "$FIXTURE/$tool"
 done
 mkdir -p "$FIXTURE/var/lib/tailscale" "$FIXTURE/etc/apt/keyrings"
@@ -170,7 +174,7 @@ rm "$MOCK_LOG"
 run --yes >"$work/result"
 grep -Fq 'Tailscale: reuse' "$work/result"
 [[ $(wc -l <"$MOCK_LOG") == 1 && $(<"$source_file") == 'existing operator source' &&
-  $(<"$FIXTURE/var/lib/tailscale/tailscaled.state") == 'existing state' ]]
+$(<"$FIXTURE/var/lib/tailscale/tailscaled.state") == 'existing state' ]]
 grep -Eq '^query .* tailscale$' "$MOCK_LOG"
 rm -rf "$HOME/.config"
 SCENARIO=partial expect_fail --yes
