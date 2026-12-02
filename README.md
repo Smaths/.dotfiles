@@ -58,6 +58,10 @@ In a fresh Zsh login session, run `pi --version` to check the install, then
 installed. See the [Debian platform notes](docs/PLATFORMS.md#debian-and-ubuntu-secondary)
 if you use a custom `ZDOTDIR`.
 
+For a dedicated Debian/Ubuntu VM, see the separately opt-in
+[services VM setup](docs/SERVICES-VM.md) for Tailscale, headless Orca, Pi, and
+Codex without changing shell startup files or enabling Orca by default.
+
 ## Safety defaults
 
 Use `--dry-run` to see what bootstrap would do. Interactive runs ask before
