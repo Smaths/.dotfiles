@@ -121,5 +121,7 @@ bash tests/install/zsh_plugins_test.sh
 zsh tests/install/zsh_plugins_test.sh
 bash tests/install/packages_test.sh
 zsh tests/install/packages_test.sh
+bash tests/install/services_vm_test.sh
+bash tests/install/tailscale_install_test.sh
 zsh -f tests/zsh_startup_test.zsh
 git diff --check
